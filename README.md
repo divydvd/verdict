@@ -42,6 +42,16 @@ cd verdict
 verdict run examples/android_smoke.yaml --output-dir verdict-report
 ```
 
+Validate one or more scenarios without connecting to a device:
+
+```bash
+verdict validate examples
+verdict validate scenario.yaml -e app_id=com.example.app
+```
+
+Directory inputs include nested `.yaml` and `.yml` files. Invalid files produce a nonzero exit code.
+
+
 3. Open `verdict-report/report.html` (or read `verdict-report/report.md` and `verdict-report/report.json`) to inspect step timings, assertions, and evidence. To record a terminal demo GIF with Charmbracelet `vhs` from this repository checkout, run `vhs docs/assets/demo.tape` (see [`docs/assets/demo.tape`](docs/assets/demo.tape)).
 4. On macOS with Appium (`pip install "verdict-mobile[ios]"`) and a booted iOS Simulator, check your host and run [`examples/ios_smoke.yaml`](examples/ios_smoke.yaml) (for a physical iPhone, add WebDriverAgent signing capabilities as shown in [iOS device tests](#ios-device-tests)):
 
