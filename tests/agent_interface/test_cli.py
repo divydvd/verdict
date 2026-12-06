@@ -1,6 +1,7 @@
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -453,3 +454,65 @@ def test_cli_baseline_and_restore_allow_emulator(tmp_path, monkeypatch):
         ["restore", TARGET, "--dir", str(legacy_dir), "--result", "PASS", "--allow-emulator"],
     )
     assert forced_restore.exit_code == 0, forced_restore.output
+
+
+def test_validate_directory_runs_both_smoke_examples_offline(monkeypatch):
+    def unexpected_ime_import(name):
+        pytest.fail(f"Built-in scenarios must not load a domain plugin: {name}")
+
+    monkeypatch.setattr(cli, "importlib", SimpleNamespace(import_module=unexpected_ime_import))
+    examples = Path(__file__).resolve().parents[2] / "examples"
+    result = CliRunner().invoke(cli.main, ["validate", str(examples)])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        f"OK {examples / 'android_smoke.yaml'}",
+        f"OK {examples / 'ios_smoke.yaml'}",
+    ]
+
+
+def test_validate_reports_each_error_and_continues(tmp_path):
+    bad_yaml = tmp_path / "a-malformed.yaml"
+    bad_yaml.write_text("steps: [")
+    unknown = tmp_path / "b-unknown.yml"
+    unknown.write_text("name: unknown\nsteps: [{action: assert, assertion: no_such_check}]")
+    missing = tmp_path / "c-missing.yml"
+    missing.write_text("name: variable\nsteps: [{action: launch, package: '${PACKAGE}'}]")
+    good = tmp_path / "d-valid.yaml"
+    good.write_text("name: valid\nsteps: [{action: assert, assertion: screenshot_captured}]")
+
+    result = CliRunner().invoke(cli.main, ["validate", str(tmp_path)])
+    assert result.exit_code == 1
+    lines = result.output.splitlines()
+    assert len(lines) == 4
+    assert lines[0].startswith(f"INVALID {bad_yaml}:")
+    assert lines[1] == f"INVALID {unknown}: step 1: unknown assertion 'no_such_check'"
+    assert lines[2].startswith(f"INVALID {missing}: Undefined variable")
+    assert lines[3] == f"OK {good}"
+
+
+def test_validate_variables_and_lazy_ime_registration(tmp_path):
+    path = _write_scenario(
+        tmp_path,
+        steps=[
+            {"action": "${ACTION}"},
+            {"action": "assert", "assertion": "keyboard_visible"},
+        ],
+    )
+    result = CliRunner().invoke(
+        cli.main, ["validate", "-e", "ACTION=trigger_autocorrect", str(path)]
+    )
+    assert result.exit_code == 0, result.output
+    assert result.output == f"OK {path}\n"
+
+
+def test_validate_requires_selector_for_each_declared_platform(tmp_path):
+    path = _write_scenario(
+        tmp_path,
+        platforms=["android", "ios"],
+        steps=[{"action": "tap", "selector": {"android": {"resource_id": "send"}}}],
+    )
+    result = CliRunner().invoke(cli.main, ["validate", str(path)])
+
+    assert result.exit_code == 1
+    assert "no selector for platform 'ios'" in result.output

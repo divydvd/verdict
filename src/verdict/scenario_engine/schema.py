@@ -51,6 +51,11 @@ def register_action(name: str, required_fields: tuple[str, ...] = ()) -> None:
     _REQUIRED_FIELDS[name] = required_fields
 
 
+def is_registered_action(name: str) -> bool:
+    """Return whether the action has been registered with the schema."""
+    return name in _REQUIRED_FIELDS
+
+
 class StepSpec(BaseModel):
     """One scenario step.
 

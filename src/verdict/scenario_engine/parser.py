@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,12 @@ def _substitute(value: Any, variables: dict[str, str]) -> Any:
     return value
 
 
-def parse_scenario(path: Path, variables: dict[str, str] | None = None) -> ScenarioSpec:
+def parse_scenario(
+    path: Path,
+    variables: dict[str, str] | None = None,
+    *,
+    before_validate: Callable[[dict[str, Any]], None] | None = None,
+) -> ScenarioSpec:
     """Load and validate a scenario YAML file, resolving `${var}` references.
 
     `variables` are external overrides (e.g. `apk_path` supplied by the
@@ -50,6 +56,8 @@ def parse_scenario(path: Path, variables: dict[str, str] | None = None) -> Scena
 
     substituted = _substitute(raw, merged_variables)
     substituted["variables"] = merged_variables
+    if before_validate is not None:
+        before_validate(substituted)
 
     try:
         return ScenarioSpec.model_validate(substituted)
