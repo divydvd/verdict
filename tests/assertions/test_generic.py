@@ -3,11 +3,21 @@ from pathlib import Path
 from verdict.assertions.base import assertion_registry
 from verdict.assertions.generic import (
     AppDidNotCrashAssertion,
+    ElementAbsentAssertion,
+    ElementVisibleAssertion,
     LatencyUnderAssertion,
     ScreenshotCapturedAssertion,
 )
-from verdict.core.models import RunContext
+from verdict.core.models import RunContext, Selector, UiNode
 from verdict.device_driver.fake import FakeDeviceDriver
+
+
+class _SelectorContext(RunContext):
+    selector: Selector | None = None
+
+
+class _VisibilityNode(UiNode):
+    visible: bool
 
 
 def _ctx(driver: FakeDeviceDriver, **overrides) -> RunContext:
@@ -19,13 +29,17 @@ def _ctx(driver: FakeDeviceDriver, **overrides) -> RunContext:
         "evidence_dir": driver.evidence_dir,
     }
     defaults.update(overrides)
-    return RunContext(**defaults)
+    return _SelectorContext(**defaults)
 
 
 def test_builtin_assertions_are_registered():
-    assert {"app_did_not_crash", "latency_under", "screenshot_captured"} <= set(
-        assertion_registry.list()
-    )
+    assert {
+        "app_did_not_crash",
+        "element_absent",
+        "element_visible",
+        "latency_under",
+        "screenshot_captured",
+    } <= set(assertion_registry.list())
 
 
 def test_app_did_not_crash_passes_on_clean_logs():
@@ -86,3 +100,65 @@ def test_screenshot_captured_passes_and_attaches_evidence():
     assert result.message == "screenshot captured"
     assert isinstance(result.evidence_refs[0].path, Path)
     assert result.evidence_refs[0].path.exists()
+
+
+def test_element_visible_passes_when_selector_matches():
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(UiNode(children=[
+        _VisibilityNode(resource_id="welcome_banner", visible=False),
+        UiNode(resource_id="welcome_banner"),
+    ]))
+    ctx = _ctx(driver, selector=Selector(resource_id="welcome_banner"))
+    result = ElementVisibleAssertion().check(ctx)
+    assert result.passed is True
+
+
+def test_element_visible_fails_when_selector_does_not_match():
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(UiNode(resource_id="other_banner"))
+    ctx = _ctx(driver, selector=Selector(resource_id="welcome_banner"))
+    result = ElementVisibleAssertion().check(ctx)
+    assert result.passed is False
+    assert "no visible element matching" in result.message
+    assert "welcome_banner" in result.message
+
+
+def test_element_visible_fails_when_only_hidden_elements_match():
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(_VisibilityNode(resource_id="welcome_banner", visible=False))
+    ctx = _ctx(driver, selector=Selector(resource_id="welcome_banner"))
+    result = ElementVisibleAssertion().check(ctx)
+    assert result.passed is False
+
+
+def test_element_absent_passes_when_selector_does_not_match():
+    driver = FakeDeviceDriver()
+    ctx = _ctx(driver, selector=Selector(resource_id="error_dialog"))
+    result = ElementAbsentAssertion().check(ctx)
+    assert result.passed is True
+
+
+def test_element_absent_passes_when_only_hidden_elements_match():
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(_VisibilityNode(resource_id="error_dialog", visible=False))
+    ctx = _ctx(driver, selector=Selector(resource_id="error_dialog"))
+    result = ElementAbsentAssertion().check(ctx)
+    assert result.passed is True
+
+
+def test_element_absent_fails_when_selector_matches():
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(UiNode(resource_id="error_dialog"))
+    ctx = _ctx(driver, selector=Selector(resource_id="error_dialog"))
+    result = ElementAbsentAssertion().check(ctx)
+    assert result.passed is False
+    assert "still visible" in result.message
+    assert "error_dialog" in result.message
+
+
+def test_selector_assertions_fail_without_a_selector():
+    ctx = _ctx(FakeDeviceDriver())
+    for assertion in (ElementVisibleAssertion(), ElementAbsentAssertion()):
+        result = assertion.check(ctx)
+        assert result.passed is False
+        assert "requires a selector" in result.message

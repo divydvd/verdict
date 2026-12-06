@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from verdict.assertions.base import assertion_registry
-from verdict.core.models import AssertionResult, EvidenceRef, RunContext
+from verdict.core.models import AssertionResult, EvidenceRef, RunContext, Selector, UiHierarchy
 
 _CRASH_MARKERS = ("FATAL EXCEPTION", "ANR in")
 _PACKAGE_CONTEXT_WINDOW = 6
@@ -73,6 +73,53 @@ class ScreenshotCapturedAssertion:
         )
 
 
+def _has_visible_match(ctx: RunContext, selector: Selector) -> bool:
+    hierarchy: UiHierarchy = ctx.driver.dump_hierarchy()
+    return any(getattr(node, "visible", True) for node in hierarchy.find_all(selector))
+
+
+class ElementVisibleAssertion:
+    """Checks that at least one visible element matches the step selector."""
+
+    name = "element_visible"
+
+    def check(self, ctx: RunContext) -> AssertionResult:
+        selector = getattr(ctx, "selector", None)
+        if selector is None:
+            return AssertionResult(passed=False, message="element_visible requires a selector")
+        found = _has_visible_match(ctx, selector)
+        return AssertionResult(
+            passed=found,
+            message=(
+                f"element matching {selector!r} is visible"
+                if found
+                else f"no visible element matching {selector!r}"
+            ),
+        )
+
+
+class ElementAbsentAssertion:
+    """Checks that no visible element matches the step selector."""
+
+    name = "element_absent"
+
+    def check(self, ctx: RunContext) -> AssertionResult:
+        selector = getattr(ctx, "selector", None)
+        if selector is None:
+            return AssertionResult(passed=False, message="element_absent requires a selector")
+        found = _has_visible_match(ctx, selector)
+        return AssertionResult(
+            passed=not found,
+            message=(
+                f"element matching {selector!r} is still visible"
+                if found
+                else f"no visible element matching {selector!r}"
+            ),
+        )
+
+
 assertion_registry.register("app_did_not_crash", lambda package=None: AppDidNotCrashAssertion(package))
 assertion_registry.register("latency_under", lambda ms: LatencyUnderAssertion(ms))
 assertion_registry.register("screenshot_captured", lambda: ScreenshotCapturedAssertion())
+assertion_registry.register("element_visible", lambda: ElementVisibleAssertion())
+assertion_registry.register("element_absent", lambda: ElementAbsentAssertion())
