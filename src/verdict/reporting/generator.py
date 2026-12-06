@@ -138,6 +138,12 @@ class ReportGenerator:
                 target = staged_assets / dest_rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(resolved_src, target)
+                target.chmod(0o600)
+            if staged_assets.exists():
+                for root, dirs, _ in os.walk(staged_assets):
+                    for directory in dirs:
+                        (Path(root) / directory).chmod(0o700)
+                staged_assets.chmod(0o700)
             for idx, (_name, extension, content) in enumerate(rendered):
                 (staging_dir / f"{idx}-report.{extension}").write_text(content)
 

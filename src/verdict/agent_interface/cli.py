@@ -129,12 +129,18 @@ def execute_run(
         ReportGenerator(output_dir).generate(result, formats=formats)
         return result
     driver = driver_factory(device)
+    evidence_dir = output_dir / "evidence"
+    evidence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    evidence_dir.chmod(0o700)
+    if hasattr(driver, "evidence_dir"):
+        driver.evidence_dir = evidence_dir
     try:
         result = run_scenario(
             spec,
             driver,
             session_id=str(uuid.uuid4()),
             blocked_errors=blocked_errors_for(platform),
+            default_evidence_dir=evidence_dir,
         )
     finally:
         _close_driver(driver)

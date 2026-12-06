@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tempfile
 import time
 import uuid
 from collections.abc import Callable
@@ -299,6 +300,7 @@ def run_scenario(
     evidence_dir: Path | None = None,
     sleep: Callable[[float], None] = time.sleep,
     blocked_errors: tuple[type[BaseException], ...] = (),
+    default_evidence_dir: Path | None = None,
 ) -> ScenarioResult:
     """Execute a parsed scenario against `driver`, retrying the whole
     scenario up to `spec.retries.max_attempts` times on failure.
@@ -312,7 +314,15 @@ def run_scenario(
     with no selector for that platform fails with a clear error.
     """
     resolved_run_id = run_id or str(uuid.uuid4())
-    resolved_evidence_dir = evidence_dir or Path(f"/tmp/verdict-evidence-{resolved_run_id}")
+    if evidence_dir is not None:
+        resolved_evidence_dir = evidence_dir
+    elif default_evidence_dir is not None:
+        resolved_evidence_dir = default_evidence_dir
+    else:
+        resolved_evidence_dir = Path(
+            tempfile.mkdtemp(prefix=f"verdict-evidence-{resolved_run_id}-")
+        )
+        resolved_evidence_dir.chmod(0o700)
 
     max_attempts = max(1, spec.retries.max_attempts)
     timeline = Timeline(run_id=resolved_run_id, scenario_name=spec.name)
