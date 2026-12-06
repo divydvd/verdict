@@ -74,7 +74,9 @@ def _do_type_keys(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> None
 
 
 def _do_swipe(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> None:
-    assert step.x1 is not None and step.y1 is not None and step.x2 is not None and step.y2 is not None
+    assert (
+        step.x1 is not None and step.y1 is not None and step.x2 is not None and step.y2 is not None
+    )
     driver.swipe(step.x1, step.y1, step.x2, step.y2, step.duration_ms)
 
 
@@ -122,7 +124,9 @@ def _do_ensure_checked(
     assert step.checked is not None
     wanted = step.checked
     if _read_checked(driver, step) == wanted:
-        return AssertionResult(passed=True, message=f"ensure_checked {step.selector!r}: already {wanted}")
+        return AssertionResult(
+            passed=True, message=f"ensure_checked {step.selector!r}: already {wanted}"
+        )
     assert step.selector is not None
     driver.tap_selector(step.selector)
     state = f"the state is still {not wanted}"
@@ -143,7 +147,9 @@ def _do_ensure_checked(
     )
 
 
-def _do_select_keyboard(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> AssertionResult | None:
+def _do_select_keyboard(
+    driver: DeviceDriver, step: StepSpec, ctx: RunContext
+) -> AssertionResult | None:
     """Select a keyboard by its name. See ADR-0010.
 
     The driver selects the keyboard and checks that it is active. With a
@@ -166,7 +172,8 @@ def _do_select_keyboard(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -
 def _do_assert(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> AssertionResult:
     assert step.assertion is not None
     assertion = assertion_registry.get(step.assertion, **step.args)
-    return assertion.check(ctx)
+    step_ctx = ctx.model_copy(update={"selector": step.selector})
+    return assertion.check(step_ctx)
 
 
 _ACTIONS: dict[str, Callable[[DeviceDriver, StepSpec, RunContext], AssertionResult | None]] = {

@@ -3,11 +3,15 @@ from pathlib import Path
 from verdict.assertions.base import assertion_registry
 from verdict.assertions.generic import (
     AppDidNotCrashAssertion,
+    ElementAbsentAssertion,
+    ElementVisibleAssertion,
     LatencyUnderAssertion,
     ScreenshotCapturedAssertion,
 )
-from verdict.core.models import RunContext
+from verdict.core.models import RunContext, Selector, UiNode
 from verdict.device_driver.fake import FakeDeviceDriver
+from verdict.scenario_engine.runner import run_scenario
+from verdict.scenario_engine.schema import ScenarioSpec, StepSpec
 
 
 def _ctx(driver: FakeDeviceDriver, **overrides) -> RunContext:
@@ -23,9 +27,13 @@ def _ctx(driver: FakeDeviceDriver, **overrides) -> RunContext:
 
 
 def test_builtin_assertions_are_registered():
-    assert {"app_did_not_crash", "latency_under", "screenshot_captured"} <= set(
-        assertion_registry.list()
-    )
+    assert {
+        "app_did_not_crash",
+        "latency_under",
+        "screenshot_captured",
+        "element_visible",
+        "element_absent",
+    } <= set(assertion_registry.list())
 
 
 def test_app_did_not_crash_passes_on_clean_logs():
@@ -86,3 +94,59 @@ def test_screenshot_captured_passes_and_attaches_evidence():
     assert result.message == "screenshot captured"
     assert isinstance(result.evidence_refs[0].path, Path)
     assert result.evidence_refs[0].path.exists()
+
+
+# --- ADDED HERE: unit tests + offline run_scenario test ---
+def test_element_visible_and_absent_with_fake_driver():
+    driver = FakeDeviceDriver()
+    selector = Selector(text="Continue")
+    driver.set_hierarchy(
+        UiNode(
+            children=[
+                UiNode(text="Continue", visible=False),
+                UiNode(text="Continue", visible=True),
+            ]
+        )
+    )
+    ctx = _ctx(driver, selector=selector)
+    assert ElementVisibleAssertion().check(ctx).passed is True
+    assert ElementAbsentAssertion().check(ctx).passed is False
+
+    driver.set_hierarchy(UiNode(children=[UiNode(text="Continue", visible=False)]))
+    assert ElementVisibleAssertion().check(ctx).passed is False
+    assert ElementAbsentAssertion().check(ctx).passed is True
+
+    driver.set_hierarchy(UiNode(children=[]))
+    assert ElementVisibleAssertion().check(ctx).passed is False
+    assert ElementAbsentAssertion().check(ctx).passed is True
+
+
+def test_element_assertions_require_selector():
+    driver = FakeDeviceDriver()
+    ctx = _ctx(driver)
+    assert ElementVisibleAssertion().check(ctx).passed is False
+    assert ElementAbsentAssertion().check(ctx).passed is False
+
+
+def test_element_visible_and_absent_in_run_scenario():
+    driver = FakeDeviceDriver()
+    driver.set_hierarchy(UiNode(children=[UiNode(text="Ready", visible=True)]))
+    spec = ScenarioSpec(
+        name="check-elements",
+        steps=[
+            StepSpec(
+                action="assert",
+                assertion="element_visible",
+                selector=Selector(text="Ready"),
+                settle_attempts=0,
+            ),
+            StepSpec(
+                action="assert",
+                assertion="element_absent",
+                selector=Selector(text="Loading"),
+                settle_attempts=0,
+            ),
+        ],
+    )
+    result = run_scenario(spec, driver, session_id="s1", evidence_dir=driver.evidence_dir)
+    assert result.passed is True
