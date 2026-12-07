@@ -11,12 +11,14 @@ _APPIUM_ROOT_TAG = "AppiumAUT"
 SWITCH_TYPES = frozenset({"XCUIElementTypeSwitch", "XCUIElementTypeToggle"})
 
 # XCUITest element types that report their placeholder as the value when empty.
-TEXT_INPUT_TYPES = frozenset({
-    "XCUIElementTypeTextField",
-    "XCUIElementTypeSecureTextField",
-    "XCUIElementTypeSearchField",
-    "XCUIElementTypeTextView",
-})
+TEXT_INPUT_TYPES = frozenset(
+    {
+        "XCUIElementTypeTextField",
+        "XCUIElementTypeSecureTextField",
+        "XCUIElementTypeSearchField",
+        "XCUIElementTypeTextView",
+    }
+)
 
 
 class IosUiNode(UiNode):
@@ -75,6 +77,7 @@ def _node_from_element(element: ET.Element) -> UiNode:
         bounds=_parse_bounds(attrib),
         checkable=checkable,
         checked=checkable and value == "1",
+        visible=attrib.get("visible") != "false",
         children=[_node_from_element(child) for child in element],
     )
 

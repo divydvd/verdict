@@ -18,6 +18,14 @@ def _parse_bounds(raw: str) -> tuple[int, int, int, int] | None:
     return (left, top, right, bottom)
 
 
+def _parse_visible(attrib: dict[str, str]) -> bool:
+    if "visible-to-user" in attrib:
+        return attrib["visible-to-user"] != "false"
+    if "visible" in attrib:
+        return attrib["visible"] != "false"
+    return True
+
+
 def _node_from_element(element: ET.Element) -> UiNode:
     attrib = element.attrib
     return UiNode(
@@ -28,6 +36,7 @@ def _node_from_element(element: ET.Element) -> UiNode:
         bounds=_parse_bounds(attrib.get("bounds", "")),
         checkable=attrib.get("checkable") == "true",
         checked=attrib.get("checked") == "true",
+        visible=_parse_visible(attrib),
         children=[_node_from_element(child) for child in element],
     )
 

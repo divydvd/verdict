@@ -11,9 +11,9 @@ from pydantic import BaseModel, Field, field_serializer, model_validator
 
 class Platform(str, Enum):
     ANDROID = "android"
-    IOS = "ios"          # IosAppiumDriver, see ADR-0009
+    IOS = "ios"  # IosAppiumDriver, see ADR-0009
     DESKTOP = "desktop"  # reserved, no implementation planned
-    WEB = "web"          # reserved, no implementation planned
+    WEB = "web"  # reserved, no implementation planned
 
 
 class Direction(str, Enum):
@@ -79,7 +79,9 @@ class Selector(BaseModel):
     @model_validator(mode="after")
     def _at_least_one_field(self) -> Selector:
         if not any((self.resource_id, self.text, self.description, self.class_name)):
-            raise ValueError("Selector requires at least one of: resource_id, text, description, class_name")
+            raise ValueError(
+                "Selector requires at least one of: resource_id, text, description, class_name"
+            )
         return self
 
 
@@ -91,6 +93,7 @@ class UiNode(BaseModel):
     bounds: tuple[int, int, int, int] | None = None
     checkable: bool = False
     checked: bool = False
+    visible: bool = True
     children: list[UiNode] = Field(default_factory=list)
 
     def matches(self, selector: Selector) -> bool:
@@ -225,3 +228,4 @@ class RunContext(BaseModel):
     variables: dict[str, str] = Field(default_factory=dict)
     evidence_dir: Path
     last_action_duration_ms: float | None = None
+    selector: Selector | None = None
