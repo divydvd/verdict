@@ -17,6 +17,7 @@ from verdict.core.models import (
     UiNode,
     normalize_key,
 )
+from verdict.evidence.privacy import private_dir, private_file
 
 
 @dataclass
@@ -95,11 +96,11 @@ class FakeDeviceDriver:
         self.active_keyboard = name
 
     def screenshot(self) -> Path:
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         path = self.evidence_dir / f"screenshot-{len(self.screenshots_taken)}.png"
         path.write_bytes(b"")
         self.screenshots_taken.append(path)
-        return path
+        return private_file(path)
 
     def dump_hierarchy(self) -> UiHierarchy:
         root = self._hierarchy
@@ -127,11 +128,11 @@ class FakeDeviceDriver:
         self.cleared_data.append(package)
 
     def collect_logs(self, since: datetime | None = None) -> Path:
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         path = self.evidence_dir / f"logs-{len(self.logs_collected)}.txt"
         path.write_text(self._log_content)
         self.logs_collected.append(path)
-        return path
+        return private_file(path)
 
     def start_recording(self) -> RecordingHandle:
         handle = RecordingHandle(recording_id=str(uuid.uuid4()), started_at=datetime.now(UTC))
@@ -143,17 +144,17 @@ class FakeDeviceDriver:
             raise ValueError(f"No active recording with id {handle.recording_id}")
         self._active_recording = None
         self._recordings_stopped.append(handle)
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         path = self.evidence_dir / f"recording-{handle.recording_id}.mp4"
         path.write_bytes(b"")
-        return path
+        return private_file(path)
 
     def collect_bugreport(self) -> Path | None:
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         path = self.evidence_dir / f"bugreport-{len(self.bugreports_collected)}.zip"
         path.write_bytes(b"")
         self.bugreports_collected.append(path)
-        return path
+        return private_file(path)
 
     @staticmethod
     def _center(node: UiNode) -> tuple[int, int]:

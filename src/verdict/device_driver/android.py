@@ -27,6 +27,7 @@ from verdict.core.models import (
 )
 from verdict.device_driver.android_hierarchy import dump_with_retry
 from verdict.device_driver.android_keys import input_failed, key_input_commands, keyevent_command
+from verdict.evidence.privacy import private_dir, private_file
 
 # Maps our platform-neutral Selector field names onto uiautomator2's
 # UiSelector kwarg names (see uiautomator2._selector.Selector.__fields).
@@ -189,10 +190,10 @@ class AndroidUiautomator2Driver:
             raise DriverError(f"`{command}` failed: {output.strip()}")
 
     def screenshot(self) -> Path:
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         path = self.evidence_dir / f"screenshot-{uuid.uuid4().hex}.png"
         self._device.screenshot(filename=str(path))
-        return path
+        return private_file(path)
 
     def dump_hierarchy(self) -> UiHierarchy:
         return dump_with_retry(
@@ -263,14 +264,14 @@ class AndroidUiautomator2Driver:
     # -- DiagnosticsDriver ---------------------------------------------------
 
     def collect_logs(self, since: datetime | None = None) -> Path:
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         path = self.evidence_dir / f"logcat-{uuid.uuid4().hex}.txt"
         output = self._adb.shell("logcat -d -v time")
         path.write_text(output)
-        return path
+        return private_file(path)
 
     def start_recording(self) -> RecordingHandle:
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         path = self.evidence_dir / f"recording-{uuid.uuid4().hex}.mp4"
         handle = RecordingHandle(recording_id=uuid.uuid4().hex, started_at=datetime.now(UTC))
         self._adb.start_recording(str(path))
@@ -283,10 +284,10 @@ class AndroidUiautomator2Driver:
         self._adb.stop_recording()
         _, path = self._active_recording
         self._active_recording = None
-        return path
+        return private_file(path)
 
     def collect_bugreport(self) -> Path | None:
-        self.evidence_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.evidence_dir)
         local_path = self.evidence_dir / f"bugreport-{uuid.uuid4().hex}.zip"
         try:
             output = self._adb.shell("bugreportz")
@@ -296,4 +297,4 @@ class AndroidUiautomator2Driver:
             return None
         remote_path = output.split("OK:", 1)[1].strip()
         self._adb.sync.pull(remote_path, str(local_path))
-        return local_path
+        return private_file(local_path)

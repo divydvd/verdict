@@ -9,6 +9,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from verdict.core.models import EvidenceRef, TimelineEvent
+from verdict.evidence.privacy import private_dir, private_file
 from verdict.reporting.base import report_renderer_registry
 from verdict.scenario_engine.runner import ScenarioResult
 
@@ -138,6 +139,12 @@ class ReportGenerator:
                 target = staged_assets / dest_rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(resolved_src, target)
+                private_file(target)
+            if staged_assets.exists():
+                for root, dirs, _ in os.walk(staged_assets):
+                    for directory in dirs:
+                        private_dir(Path(root) / directory)
+                private_dir(staged_assets)
             for idx, (_name, extension, content) in enumerate(rendered):
                 (staging_dir / f"{idx}-report.{extension}").write_text(content)
 
