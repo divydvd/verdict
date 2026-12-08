@@ -49,9 +49,14 @@ def parse_scenario(
     if not isinstance(raw, dict):
         raise ScenarioValidationError(f"Scenario file {path} did not parse to a YAML mapping")
 
-    declared_variables = raw.get("variables") or {}
+    declared_variables = raw.get("variables")
+    if declared_variables is None:
+        declared_variables = {}
     if not isinstance(declared_variables, dict):
         raise ScenarioValidationError(f"'variables' in {path} must be a mapping")
+    if not all(isinstance(key, str) and isinstance(value, str)
+               for key, value in declared_variables.items()):
+        raise ScenarioValidationError(f"'variables' in {path} must map strings to strings")
     merged_variables = {**declared_variables, **(variables or {})}
 
     substituted = _substitute(raw, merged_variables)

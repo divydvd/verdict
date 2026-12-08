@@ -15,6 +15,7 @@ It includes the actual field text, including Unicode and whitespace.
 
 ## Entry points
 - `execute_run()` in `src/verdict/agent_interface/cli.py` calls `verdict.domains.ime.register()` before `parse_scenario()`.
+- Offline `verdict validate` registers IME vocabulary during parsing only when a step uses an action or assertion the base registry does not recognize. It does not connect to a device.
 - Scenario `assert` with `text_inserted` or `autocorrect_applied` enters `src/verdict/scenario_engine/runner.py`.
 - The assertion registry selects the implementation in `src/verdict/domains/ime/assertions.py`.
 
@@ -32,7 +33,7 @@ It includes the actual field text, including Unicode and whitespace.
 ## Key files
 | File | Role |
 | --- | --- |
-| `src/verdict/agent_interface/cli.py` | Lazy-loads `verdict.domains.ime` inside `execute_run()` |
+| `src/verdict/agent_interface/cli.py` | Lazy-loads `verdict.domains.ime` for `execute_run()` or when offline validation needs extended vocabulary |
 | `src/verdict/device_driver/base.py` | Defines the text-read contract |
 | `src/verdict/device_driver/android.py` | Reads native Android text and classifies read errors |
 | `src/verdict/device_driver/ios_appium.py` | Uses the existing iOS source parser |
@@ -42,7 +43,7 @@ It includes the actual field text, including Unicode and whitespace.
 | `src/verdict/scenario_engine/runner.py` | Records failures and connection blockers |
 
 ## Invariants
-- Importing `verdict.agent_interface.cli` does not import `verdict.domains.ime` until `execute_run()` runs; `verdict.domains.ime.register()` is idempotent.
+- Importing `verdict.agent_interface.cli` does not import `verdict.domains.ime`; the run and validation paths load it lazily, and `verdict.domains.ime.register()` is idempotent.
 - Read text without normalization, trimming, or punctuation substitution.
 - Android field assertions never use hierarchy XML as a text fallback.
 - A missing field never passes, including when the expected substring is empty.

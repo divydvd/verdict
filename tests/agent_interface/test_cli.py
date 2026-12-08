@@ -491,6 +491,25 @@ def test_validate_reports_each_error_and_continues(tmp_path):
     assert lines[3] == f"OK {good}"
 
 
+def test_validate_rejects_non_string_variable_and_checks_next_file(tmp_path):
+    bad = tmp_path / "a-numeric-variable.yaml"
+    bad.write_text(
+        "name: invalid\nvariables: {N: 1}\nsteps: [{action: launch, package: '${N}'}]\n"
+    )
+    good = tmp_path / "b-string-variable.yaml"
+    good.write_text(
+        'name: valid\nvariables: {N: "1"}\nsteps: [{action: launch, package: "${N}"}]\n'
+    )
+
+    result = CliRunner().invoke(cli.main, ["validate", str(bad), str(good)])
+
+    assert result.exit_code == 1
+    assert result.output.splitlines() == [
+        f"INVALID {bad}: 'variables' in {bad} must map strings to strings",
+        f"OK {good}",
+    ]
+
+
 def test_validate_variables_and_lazy_ime_registration(tmp_path):
     path = _write_scenario(
         tmp_path,
