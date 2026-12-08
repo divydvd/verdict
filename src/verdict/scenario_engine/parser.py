@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,12 @@ def _substitute(value: Any, variables: dict[str, str]) -> Any:
     return value
 
 
-def parse_scenario(path: Path, variables: dict[str, str] | None = None) -> ScenarioSpec:
+def parse_scenario(
+    path: Path,
+    variables: dict[str, str] | None = None,
+    *,
+    before_validate: Callable[[dict[str, Any]], None] | None = None,
+) -> ScenarioSpec:
     """Load and validate a scenario YAML file, resolving `${var}` references.
 
     `variables` are external overrides (e.g. `apk_path` supplied by the
@@ -43,13 +49,20 @@ def parse_scenario(path: Path, variables: dict[str, str] | None = None) -> Scena
     if not isinstance(raw, dict):
         raise ScenarioValidationError(f"Scenario file {path} did not parse to a YAML mapping")
 
-    declared_variables = raw.get("variables") or {}
+    declared_variables = raw.get("variables")
+    if declared_variables is None:
+        declared_variables = {}
     if not isinstance(declared_variables, dict):
         raise ScenarioValidationError(f"'variables' in {path} must be a mapping")
+    if not all(isinstance(key, str) and isinstance(value, str)
+               for key, value in declared_variables.items()):
+        raise ScenarioValidationError(f"'variables' in {path} must map strings to strings")
     merged_variables = {**declared_variables, **(variables or {})}
 
     substituted = _substitute(raw, merged_variables)
     substituted["variables"] = merged_variables
+    if before_validate is not None:
+        before_validate(substituted)
 
     try:
         return ScenarioSpec.model_validate(substituted)

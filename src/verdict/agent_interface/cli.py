@@ -12,8 +12,10 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 import click
+import yaml
 
-from verdict.core.exceptions import VerdictError
+from verdict.assertions.base import assertion_registry
+from verdict.core.exceptions import ScenarioValidationError, VerdictError
 from verdict.core.models import Platform, Timeline
 from verdict.device_driver.android import CONNECTION_ERRORS, AndroidUiautomator2Driver
 from verdict.device_driver.base import DeviceDriver
@@ -47,7 +49,7 @@ from verdict.device_state.restore import (
 from verdict.reporting.generator import DEFAULT_FORMATS, ReportGenerator
 from verdict.scenario_engine.parser import parse_scenario
 from verdict.scenario_engine.runner import ScenarioResult, run_scenario
-from verdict.scenario_engine.schema import ScenarioSpec
+from verdict.scenario_engine.schema import ScenarioSpec, is_registered_action
 
 DriverFactory = Callable[[str | None], DeviceDriver]
 
@@ -382,6 +384,67 @@ def run(
         click.echo(f"BLOCKED: {result.timeline.events[-1].error}", err=True)
         raise SystemExit(2)
     if not result.passed:
+        raise SystemExit(1)
+
+
+def _load_scenario_vocabulary(data: dict[str, Any]) -> None:
+    steps = data.get("steps")
+    if not isinstance(steps, list):
+        return
+    known_assertions = set(assertion_registry.list())
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        action, assertion = step.get("action"), step.get("assertion")
+        if (isinstance(action, str) and not is_registered_action(action)) or (
+            action == "assert" and isinstance(assertion, str) and assertion not in known_assertions
+        ):
+            importlib.import_module("verdict.domains.ime").register()
+            return
+
+
+@main.command()
+@click.argument("paths", metavar="PATH...", nargs=-1, required=True, type=click.Path(path_type=Path))
+@click.option(
+    "--var",
+    "-e",
+    "variables",
+    multiple=True,
+    metavar="KEY=VALUE",
+    help="Override/define a scenario variable. May be passed multiple times.",
+)
+def validate(paths: tuple[Path, ...], variables: tuple[str, ...]) -> None:
+    """Validate scenario files or directories without connecting to a device."""
+    var_dict = dict(_parse_variable(value) for value in variables)
+    failed = False
+    for path in paths:
+        if path.is_dir():
+            files = sorted(
+                p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in {".yaml", ".yml"}
+            )
+        else:
+            files = [path]
+        if not files:
+            click.echo(f"INVALID {path}: no YAML files found")
+            failed = True
+        for file in files:
+            try:
+                spec = parse_scenario(file, var_dict, before_validate=_load_scenario_vocabulary)
+                known_assertions = set(assertion_registry.list())
+                platforms = spec.platforms or [Platform.ANDROID, Platform.IOS]
+                for number, step in enumerate(spec.steps, start=1):
+                    if step.action == "assert" and step.assertion not in known_assertions:
+                        raise ScenarioValidationError(
+                            f"step {number}: unknown assertion {step.assertion!r}"
+                        )
+                    for platform in platforms:
+                        step.for_platform(platform)
+            except (VerdictError, OSError, UnicodeError, yaml.YAMLError) as exc:
+                click.echo(f"INVALID {file}: {' '.join(str(exc).splitlines())}")
+                failed = True
+            else:
+                click.echo(f"OK {file}")
+    if failed:
         raise SystemExit(1)
 
 
