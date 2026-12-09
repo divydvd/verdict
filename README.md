@@ -168,6 +168,21 @@ verdict restore com.example.app.debug --dir "$EVIDENCE" --result PASS [--allow-e
 - Restores debuggable app data, removes files created after baseline, restores display and keyboard settings, and prints a `| item | baseline | final | equal |` verification table.
 - Exit `0`: state matches baseline and backups are removed (unless `--keep-backup` is set). Exit `1`: a difference remains and backups stay on disk. Exit `2`: `BLOCKED: <reason>`.
 
+## Android device tests
+
+Check that the host and a connected Android device are ready:
+
+```bash
+verdict doctor android
+verdict doctor android --device SERIAL
+verdict doctor android --device emulator-5554 --allow-emulator
+```
+
+- Checks Python 3.11 or later, the installed `uiautomator2` and `adbutils` versions, `adb version`, and the selected device from `adb devices`.
+- With no `--device`, exactly one device must be listed. Use `--device SERIAL` when multiple devices are connected; the doctor validates only that serial.
+- Emulator serials (`emulator-*`) fail unless `--allow-emulator` is supplied.
+- Prints one `OK`, `WARN`, or `FAIL` status line per check, with a fix for each `FAIL`. Exit `0`: ready. Exit `2`: a required check failed.
+
 ## iOS device tests
 
 Verdict runs iOS scenarios through an Appium 3 server with the XCUITest driver (see [ADR-0009](docs/adr/0009-ios-driver-appium-xcuitest.md)). Install the iOS extra first with `pip install "verdict-mobile[ios]"`.

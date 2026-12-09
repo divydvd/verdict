@@ -23,6 +23,12 @@ from verdict.device_driver.ios_appium import (
     IosAppiumDriver,
 )
 from verdict.device_state.adb import Adb, AdbError, SubprocessAdb
+from verdict.device_state.android_doctor import (
+    doctor_passed as android_doctor_passed,
+)
+from verdict.device_state.android_doctor import (
+    run_android_doctor,
+)
 from verdict.device_state.baseline import (
     Baseline,
     BlockedError,
@@ -388,6 +394,26 @@ def run(
 @main.group()
 def doctor() -> None:
     """Check that this computer is ready for device tests."""
+
+
+@doctor.command(name="android")
+@click.option("--device", "-s", default=None, help="The serial of the Android device to check.")
+@click.option(
+    "--allow-emulator",
+    is_flag=True,
+    help="Allow an emulator (emulator-* serial) as the target device.",
+)
+def doctor_android(device: str | None, allow_emulator: bool) -> None:
+    """Check that this computer and Android device are ready for tests."""
+    checks = run_android_doctor(device, allow_emulator)
+    for check in checks:
+        click.echo(f"{check.status.value:<4} {check.name}: {check.detail}")
+        if check.fix:
+            click.echo(f"     fix: {check.fix}")
+    if not android_doctor_passed(checks):
+        click.echo("Android is not ready: fix each FAIL line.")
+        raise SystemExit(2)
+    click.echo("Android is ready.")
 
 
 @doctor.command(name="ios")
