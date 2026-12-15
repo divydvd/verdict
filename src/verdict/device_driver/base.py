@@ -38,6 +38,10 @@ class InputDriver(Protocol):
         """
         ...
 
+    def clear_text(self, selector: Selector) -> None:
+        """Clear the matched field. Raise ElementNotFoundError if it is missing."""
+        ...
+
     def type_text(self, text: str) -> None: ...
 
     def type_keys(self, text: str, interval_ms: int = 150) -> None:

@@ -3,7 +3,7 @@ import http.client
 import pytest
 import uiautomator2 as u2
 
-from verdict.core.exceptions import DriverError
+from verdict.core.exceptions import DriverError, ElementNotFoundError
 from verdict.core.models import RunContext, Selector
 from verdict.device_driver.android import AndroidUiautomator2Driver
 from verdict.domains.ime.assertions import AutocorrectAppliedAssertion, TextInsertedAssertion
@@ -17,6 +17,12 @@ CAKE_TEXT = "keep \U0001f382 "
 class _TextObject:
     def __init__(self, text):
         self.text = text
+
+    def clear_text(self, timeout=None):
+        assert timeout == 0
+        if isinstance(self.text, Exception):
+            raise self.text
+        self.text = ""
 
     def get_text(self, timeout=None):
         assert timeout == 0
@@ -59,6 +65,42 @@ def _ctx(driver):
         driver=driver,
         evidence_dir=driver.evidence_dir,
     )
+
+
+def test_clear_text_and_text_equals_use_native_field_not_xml_hint(monkeypatch, tmp_path):
+    driver = _driver(monkeypatch, tmp_path, "#", xml_text="Type here")
+    spec = ScenarioSpec(
+        name="clear",
+        steps=[
+            StepSpec(action="clear_text", selector=FIELD),
+            StepSpec(action="assert", assertion="text_equals", selector=FIELD, args={"text": ""}),
+        ],
+    )
+    assert run_scenario(spec, driver, session_id="clear").passed
+    assert driver.get_text(FIELD) == ""
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        (u2.exceptions.UiObjectNotFoundError(-32002, "missing"), ElementNotFoundError),
+        (u2.exceptions.RPCError("clear failed"), DriverError),
+        (ConnectionError("offline"), ConnectionError),
+    ],
+)
+def test_clear_text_distinguishes_missing_rpc_and_connection_errors(
+    monkeypatch, tmp_path, error, expected
+):
+    driver = _driver(monkeypatch, tmp_path, error)
+    with pytest.raises(expected):
+        driver.clear_text(FIELD)
+
+
+def test_clear_text_rejected_by_device_fails(monkeypatch, tmp_path):
+    driver = _driver(monkeypatch, tmp_path, "#")
+    monkeypatch.setattr(driver._device.obj, "clear_text", lambda timeout: False)
+    with pytest.raises(DriverError):
+        driver.clear_text(FIELD)
 
 
 def test_text_inserted_preserves_native_emoji_despite_lossy_xml(monkeypatch, tmp_path):

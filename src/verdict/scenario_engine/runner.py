@@ -63,6 +63,11 @@ def _do_tap(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> None:
     driver.tap_selector(step.selector)
 
 
+def _do_clear_text(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> None:
+    assert step.selector is not None
+    driver.clear_text(step.selector)
+
+
 def _do_type_text(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> None:
     assert step.text is not None
     driver.type_text(step.text)
@@ -166,6 +171,8 @@ def _do_select_keyboard(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -
 def _do_assert(driver: DeviceDriver, step: StepSpec, ctx: RunContext) -> AssertionResult:
     assert step.assertion is not None
     assertion = assertion_registry.get(step.assertion, **step.args)
+    if step.selector is not None:
+        ctx = ctx.model_copy(update={"selector": step.selector})
     return assertion.check(ctx)
 
 
@@ -175,6 +182,7 @@ _ACTIONS: dict[str, Callable[[DeviceDriver, StepSpec, RunContext], AssertionResu
     "launch": _do_launch,
     "clear_data": _do_clear_data,
     "tap": _do_tap,
+    "clear_text": _do_clear_text,
     "type_text": _do_type_text,
     "type_keys": _do_type_keys,
     "swipe": _do_swipe,
@@ -234,6 +242,10 @@ def _run_once(
     for index, spec_step in enumerate(spec.steps):
         step = spec_step
         step_id = f"{index}:{step.action}"
+        # Native error messages can include a text selector or the field contents.
+        protect_text = step.action == "clear_text" or (
+            step.action == "assert" and step.assertion == "text_equals"
+        )
         error: str | None = None
         passed = True
         blocked = False
@@ -252,11 +264,19 @@ def _run_once(
                 result = _settle_and_recheck(driver, step, ctx, result, sleep)
         except VerdictError as exc:
             passed = False
-            error = str(exc)
+            if protect_text and isinstance(exc, DriverError):
+                error = (
+                    "No matching field" if isinstance(exc, ElementNotFoundError)
+                    else "Field operation failed"
+                )
+            else:
+                error = str(exc)
         except blocked_errors as exc:
             passed = False
             blocked = True
-            error = f"BLOCKED: the device connection failed: {type(exc).__name__}: {exc}"
+            error = f"BLOCKED: the device connection failed: {type(exc).__name__}"
+            if not protect_text:
+                error += f": {exc}"
         else:
             if result is not None:
                 assertion_results.append(result)

@@ -27,6 +27,7 @@ _REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "launch": ("package",),
     "clear_data": ("package",),
     "tap": ("selector",),
+    "clear_text": ("selector",),
     "type_text": ("text",),
     "type_keys": ("text",),
     "swipe": ("x1", "y1", "x2", "y2"),

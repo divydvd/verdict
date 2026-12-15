@@ -35,6 +35,19 @@ def test_driver_satisfies_the_protocols(tmp_path):
         assert isinstance(driver, protocol)
 
 
+def test_clear_text_targets_the_matched_element_not_the_focused_one(tmp_path):
+    driver, session = make_driver(tmp_path)
+    session.add_element(BY_ACCESSIBILITY_ID, "preview", "el-9")
+    driver.clear_text(Selector(resource_id="preview"))
+    assert session.calls[-1] == ("clear", "el-9")
+
+
+def test_clear_text_with_missing_element_raises(tmp_path):
+    driver, _ = make_driver(tmp_path)
+    with pytest.raises(ElementNotFoundError):
+        driver.clear_text(Selector(resource_id="preview"))
+
+
 def test_tap_sends_a_w3c_touch_action(tmp_path):
     driver, session = make_driver(tmp_path)
     driver.tap(10, 20)

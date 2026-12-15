@@ -163,6 +163,18 @@ class AndroidUiautomator2Driver:
         action = axis.forward if direction in (Direction.DOWN, Direction.RIGHT) else axis.backward
         action()
 
+    def clear_text(self, selector: Selector) -> None:
+        try:
+            cleared = self._ui_object(selector).clear_text(timeout=0)
+        except CONNECTION_ERRORS:
+            raise
+        except u2.exceptions.UiObjectNotFoundError as exc:
+            raise ElementNotFoundError("clear_text: no matching field") from exc
+        except u2.exceptions.RPCError as exc:
+            raise DriverError("clear_text failed") from exc
+        if cleared is False:
+            raise DriverError("clear_text failed")
+
     def type_text(self, text: str) -> None:
         self._device.send_keys(text)
 

@@ -38,6 +38,30 @@ class AppDidNotCrashAssertion:
         return any(self.package in line for line in window)  # type: ignore[operator]
 
 
+class TextEqualsAssertion:
+    """Compare the entire selected field, preserving whitespace and Unicode."""
+
+    name = "text_equals"
+
+    def __init__(self, text: str | None = None) -> None:
+        self.text = text
+
+    def check(self, ctx: RunContext) -> AssertionResult:
+        if ctx.selector is None:
+            return AssertionResult(passed=False, message="text_equals requires a selector")
+        if not isinstance(self.text, str):
+            return AssertionResult(passed=False, message="text_equals requires a string in args.text")
+        actual = ctx.driver.get_text(ctx.selector)
+        if actual is None:
+            return AssertionResult(passed=False, message="No text found for the selected field")
+        # This can target any field. Keep its contents out of the report.
+        passed = actual == self.text
+        return AssertionResult(
+            passed=passed,
+            message="field text matches exactly" if passed else "field text does not match exactly",
+        )
+
+
 class LatencyUnderAssertion:
     """Checks the wall-clock duration of the immediately preceding step,
     recorded on `RunContext.last_action_duration_ms` by the runner.
@@ -74,5 +98,6 @@ class ScreenshotCapturedAssertion:
 
 
 assertion_registry.register("app_did_not_crash", lambda package=None: AppDidNotCrashAssertion(package))
+assertion_registry.register("text_equals", TextEqualsAssertion)
 assertion_registry.register("latency_under", lambda ms: LatencyUnderAssertion(ms))
 assertion_registry.register("screenshot_captured", lambda: ScreenshotCapturedAssertion())

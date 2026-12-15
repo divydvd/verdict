@@ -41,6 +41,7 @@ class FakeDeviceDriver:
     tap_calls: list[tuple[int, int]] = field(default_factory=list, init=False)
     swipe_calls: list[tuple[int, int, int, int, int]] = field(default_factory=list, init=False)
     scroll_calls: list[tuple[Direction, Selector | None]] = field(default_factory=list, init=False)
+    clear_text_calls: list[Selector] = field(default_factory=list, init=False)
     typed_text: list[str] = field(default_factory=list, init=False)
     typed_keys: list[tuple[str, int]] = field(default_factory=list, init=False)
     pressed_keys: list[KeyInput] = field(default_factory=list, init=False)
@@ -78,6 +79,13 @@ class FakeDeviceDriver:
 
     def scroll(self, direction: Direction, selector: Selector | None = None) -> None:
         self.scroll_calls.append((direction, selector))
+
+    def clear_text(self, selector: Selector) -> None:
+        node = self.dump_hierarchy().find(selector)
+        if node is None:
+            raise ElementNotFoundError("clear_text: no matching field")
+        node.text = ""
+        self.clear_text_calls.append(selector)
 
     def type_text(self, text: str) -> None:
         self.typed_text.append(text)

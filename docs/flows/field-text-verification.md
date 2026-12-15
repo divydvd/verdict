@@ -1,6 +1,6 @@
 # Field text verification
 
-Last verified: 2026-12-05
+Last verified: 2026-12-15
 
 Scope: source and host tests only. Physical verification remains deferred.
 
@@ -10,15 +10,35 @@ Android hierarchy XML can replace emoji with dots.
 Field assertions use a platform text read to avoid that loss on Android.
 
 ## Purpose
-The scenario report states whether the field contains the expected text.
-It includes the actual field text, including Unicode and whitespace.
+The IME assertions report the actual text of the preview field, including Unicode and whitespace.
+The generic `text_equals` assertion can target any field. Its result omits both text values.
+For `clear_text` and `text_equals`, the timeline also omits native driver error details.
+Use synthetic values: separately captured screenshots or hierarchy evidence may include text.
+
+## Checking a field across repeated runs
+Clear the previous value before sending a key. Otherwise a stale match can hide a missed key.
+
+```yaml
+- action: clear_text
+  selector: {resource_id: preview}
+- action: assert
+  assertion: text_equals
+  selector: {resource_id: preview}
+  args: {text: ""}
+```
+
+`clear_text` fails if the field is missing. `text_equals` calls `driver.get_text` with the
+step's platform selector. It matches the whole string, including whitespace. A missing
+field or missing text does not match `""`. Android hierarchy XML can show a hint for an
+empty field. The assertion uses the native value instead; if the native API itself returns
+a hint, Verdict compares it literally rather than guessing that the field is empty.
 
 ## Entry points
 - `execute_run()` in `src/verdict/agent_interface/cli.py` calls `verdict.domains.ime.register()` before `parse_scenario()`.
 - Scenario `assert` with `text_inserted` or `autocorrect_applied` enters `src/verdict/scenario_engine/runner.py`.
 - The assertion registry selects the implementation in `src/verdict/domains/ime/assertions.py`.
 
-## Sequence
+## IME assertion sequence
 1. The CLI lazy-loads `verdict.domains.ime` and registers IME actions and assertions once.
 2. The runner creates the assertion and passes the run context.
 3. The assertion calls `driver.get_text(TEXT_FIELD)`.
@@ -53,6 +73,7 @@ It includes the actual field text, including Unicode and whitespace.
 - Preserve historical results. A repaired tool does not turn an older FAIL into a PASS.
 
 ## Tests
+- `tests/scenario_engine/test_clear_text.py`: repeat runs, exact values, missing fields and platform selectors.
 - `tests/device_driver/test_android_text.py`: lossy XML, exact emoji, combining text, negative results, errors, and scenario reporting.
 - `tests/device_driver/test_ios_text.py`: Unicode, placeholders, empty fields, missing fields, and transport errors.
 - `tests/domains/ime/test_assertions.py`: fake field reads, substring checks, and autocorrect negatives.

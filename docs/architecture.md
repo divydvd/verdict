@@ -209,7 +209,7 @@ was insufficient, what problem the proposal solves, the tradeoffs, and phase pla
   `uninstall`, `clear_data`) and Android-specific diagnostics (`collect_logcat`). A Web driver has
   no "APK to install" — there's no clean way to implement that interface without fake/no-op methods.
 - **Problem solved:** decompose into `InputDriver` (tap/swipe/scroll/type/press_key/screenshot/
-  dump_hierarchy/get_text/wait_for — truly universal across mobile/desktop/web, though selector semantics
+  dump_hierarchy/get_text/clear_text/wait_for — truly universal across mobile/desktop/web, though selector semantics
   differ), `AppLifecycleDriver` (install/uninstall/launch/clear_data — mobile-app-specific; a Web
   driver would instead implement a `WebLifecycleDriver` with `navigate(url)`/`clear_cookies()`),
   and `DiagnosticsDriver` (logs/recording/bugreport — semantics adapt per platform, e.g. logcat vs.
@@ -345,6 +345,7 @@ class InputDriver(Protocol):
     def screenshot(self) -> Path: ...
     def dump_hierarchy(self) -> UiHierarchy: ...
     def get_text(self, selector: Selector) -> str | None: ...
+    def clear_text(self, selector: Selector) -> None: ...
     def wait_for(self, selector: Selector, timeout_ms: int) -> bool: ...
 
 class AppLifecycleDriver(Protocol):
@@ -383,7 +384,7 @@ class DeviceDriver(InputDriver, AppLifecycleDriver, DiagnosticsDriver, Protocol)
   conditions, invokes assertions, writes `TimelineEvent`s to the Evidence Collector. A failed
   `assert` step is re-checked after a short settle (`settle_ms`, `settle_attempts`), because the
   hierarchy can lag a fast UI transition; the message records the re-checks.
-- `actions/` — built-in reusable step types (`tap`, `type_text`, `type_keys`, `swipe`, `wait_for`,
+- `actions/` — built-in reusable step types (`tap`, `clear_text`, `type_text`, `type_keys`, `swipe`, `wait_for`,
   `ensure_checked`, `select_keyboard`, `maestro_flow`) — IME-specific actions live in `domains/ime/actions.py`, not here.
 - `ensure_checked` sets a switch or a check box to a known state:
 
@@ -444,7 +445,8 @@ AssertionResult(passed: bool, message: str, evidence_refs: list[EvidenceRef])
 ```
 
 - `assertions/` — generic, platform/domain-agnostic: `app_did_not_crash` (logcat crash-signature
-  scan), `latency_under(ms)`, `screenshot_captured`.
+  scan), `latency_under(ms)`, `screenshot_captured`, `text_equals(text)`. A selector on an
+  assertion step is available as `ctx.selector` for that step only.
 - `domains/ime/` — IME-specific bundle (selectors + actions + assertions together, as a
   self-contained plugin package, see §3.8, §7): `keyboard_visible`, `ai_suggestion_visible`,
   `text_inserted`, `clipboard_updated`, `autocorrect_applied`, `suggestion_contains`,

@@ -27,6 +27,9 @@ class FakeElement:
             raise StaleElementReferenceException("stale")
         self.calls.append(("click", self.id))
 
+    def clear(self) -> None:
+        self.calls.append(("clear", self.id))
+
     def send_keys(self, text: str) -> None:
         self.calls.append(("send_keys", text))
 

@@ -337,6 +337,9 @@ class IosAppiumDriver:
             0,
         )
 
+    def clear_text(self, selector: Selector) -> None:
+        self._act_on_element(selector, lambda element: element.clear(), self.tap_wait_ms)
+
     def type_text(self, text: str) -> None:
         self._send_to_focused(text)
 
