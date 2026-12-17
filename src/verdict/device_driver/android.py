@@ -9,10 +9,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-import adbutils
-import uiautomator2 as u2
+try:
+    import adbutils
+    import uiautomator2 as u2
+except ImportError:
+    # The Android packages are optional at import time: `verdict doctor
+    # android` must still start and report them missing (FAIL + fix, exit
+    # 2) instead of crashing with ModuleNotFoundError. A real device run
+    # still needs them -- see __post_init__.
+    adbutils = None
+    u2 = None
 
 from verdict.core.exceptions import DriverError, ElementNotFoundError
 from verdict.core.models import (
@@ -38,13 +46,34 @@ _SELECTOR_FIELD_MAP = {
 }
 
 
+class _NeverRaised(Exception):
+    """Stands in for a uiautomator2/adbutils error when it is not installed."""
+
+
+def _driver_error(module: Any, *path: str) -> type[BaseException]:
+    target: Any = module
+    for part in path:
+        target = getattr(target, part, None)
+        if target is None:
+            return _NeverRaised
+    return cast(type[BaseException], target)
+
+
+_DEVICE_ERROR = _driver_error(u2, "exceptions", "DeviceError")
+_ADB_ERROR = _driver_error(adbutils, "AdbError")
+_UI_OBJECT_NOT_FOUND_ERROR = _driver_error(u2, "exceptions", "UiObjectNotFoundError")
+_RPC_ERROR = _driver_error(u2, "exceptions", "RPCError")
+_U2_BASE_ERROR: type[Exception] = cast(
+    type[Exception], _driver_error(u2, "exceptions", "BaseException")
+)
+
 # Errors that mean the device connection or the uiautomator2 server failed.
 # They are not test results, so the CLI reports BLOCKED for them.
 CONNECTION_ERRORS: tuple[type[BaseException], ...] = (
     ConnectionError,
     http.client.HTTPException,
-    u2.exceptions.DeviceError,
-    adbutils.AdbError,
+    _DEVICE_ERROR,
+    _ADB_ERROR,
 )
 
 
@@ -93,6 +122,11 @@ class AndroidUiautomator2Driver:
     _settle_before_tap: bool = field(default=True, init=False, repr=False)
 
     def __post_init__(self) -> None:
+        if u2 is None or adbutils is None:
+            raise ImportError(
+                "uiautomator2/adbutils is not installed. Install it: "
+                "python -m pip install uiautomator2 adbutils"
+            )
         self._device = u2.connect(self.serial) if self.serial else u2.connect()
         self._adb = self._device.adb_device
         self._restart_server()
@@ -148,7 +182,7 @@ class AndroidUiautomator2Driver:
         # A missing element during the transition is not a still element.
         try:
             return obj.info.get("bounds")
-        except u2.exceptions.UiObjectNotFoundError:
+        except _UI_OBJECT_NOT_FOUND_ERROR:
             return None
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
@@ -200,7 +234,7 @@ class AndroidUiautomator2Driver:
             attempts=self.dump_attempts,
             pause_s=self.dump_retry_ms / 1000,
             sleep=self.sleep,
-            retry_on=(u2.exceptions.BaseException,),
+            retry_on=(_U2_BASE_ERROR,),
             raise_as_is=CONNECTION_ERRORS,
         )
 
@@ -213,9 +247,9 @@ class AndroidUiautomator2Driver:
             text = self._ui_object(selector).get_text(timeout=0)
         except CONNECTION_ERRORS:
             raise
-        except u2.exceptions.UiObjectNotFoundError:
+        except _UI_OBJECT_NOT_FOUND_ERROR:
             return None
-        except u2.exceptions.RPCError as exc:
+        except _RPC_ERROR as exc:
             raise DriverError(f"text read for {selector!r} failed: {exc}") from exc
         if not isinstance(text, str):
             raise DriverError(f"text read for {selector!r} returned {type(text).__name__}, not str")
@@ -290,7 +324,7 @@ class AndroidUiautomator2Driver:
         local_path = self.evidence_dir / f"bugreport-{uuid.uuid4().hex}.zip"
         try:
             output = self._adb.shell("bugreportz")
-        except adbutils.AdbError:
+        except _ADB_ERROR:
             return None
         if not output.startswith("OK:"):
             return None
